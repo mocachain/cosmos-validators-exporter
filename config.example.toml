@@ -54,7 +54,7 @@ base-denom = "uatom"
 # expected, observed and diff (observed - expected) labels hold the exact amounts.
 # Because observed and diff are labels, every change in supply starts a new time series, so
 # this suits chains whose supply should stay fixed, not chains with inflation.
-# It can't have more decimal places than denom-exponent.
+# It can't have more decimal places than denom-exponent, and can't be set on an ignored denom.
 #
 # You can calculate the actual price of something by multiplying the metric that has denoms by the
 # `cosmos_validators_exporter_price` metric (by chain + denom).

@@ -2,6 +2,7 @@ package config
 
 import (
 	"main/pkg/types"
+	"strings"
 	"testing"
 
 	"cosmossdk.io/math"
@@ -87,6 +88,9 @@ func TestDenomInfoValidateExpectedSupply(t *testing.T) {
 		"0.000000000000000001":    18,
 		"0":                       18,
 		"1.5":                     1,
+		// 10^58 still fits in a LegacyDec after multiplying by 10^18 (the limit
+		// is about 6.7 * 10^58).
+		"1" + strings.Repeat("0", 58): 18,
 	}
 	for expected, exponent := range valid {
 		denom := DenomInfo{Denom: "amoca", DisplayDenom: "moca", DenomExponent: exponent, ExpectedSupply: expected}
@@ -105,11 +109,27 @@ func TestDenomInfoValidateExpectedSupply(t *testing.T) {
 		{"1", -1},
 		{"1", 19},
 		{"1", 100},
+		// 10^77 and up: LegacyNewDecFromStr rejects the value itself.
+		{"1" + strings.Repeat("0", 77), 18},
 	}
 	for _, c := range invalid {
 		denom := DenomInfo{Denom: "amoca", DisplayDenom: "moca", DenomExponent: c.exponent, ExpectedSupply: c.expected}
 		require.Error(t, denom.Validate(), "%s with exponent %d", c.expected, c.exponent)
 	}
+
+	// From about 6.7 * 10^58 up to 10^76, the value parses but multiplying by
+	// 10^18 overflows a LegacyDec, where MulInt would panic.
+	for _, expected := range []string{
+		strings.Repeat("9", 59),
+		"1" + strings.Repeat("0", 59),
+		"1" + strings.Repeat("0", 76),
+	} {
+		denom := DenomInfo{Denom: "amoca", DisplayDenom: "moca", DenomExponent: 18, ExpectedSupply: expected}
+		require.ErrorContains(t, denom.Validate(), "too large", expected)
+	}
+
+	ignored := DenomInfo{Denom: "amoca", Ignore: null.BoolFrom(true), ExpectedSupply: "1"}
+	require.ErrorContains(t, ignored.Validate(), "ignored denom")
 }
 
 func TestDenomInfosCheckSupply(t *testing.T) {

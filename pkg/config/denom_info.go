@@ -6,6 +6,7 @@ import (
 	"main/pkg/constants"
 	"main/pkg/types"
 	"math"
+	"math/big"
 
 	sdkmath "cosmossdk.io/math"
 	"github.com/guregu/null/v5"
@@ -32,6 +33,10 @@ func (d *DenomInfo) Validate() error {
 	}
 
 	if d.ExpectedSupply != "" {
+		if d.Ignore.Bool {
+			return errors.New("expected-supply is set on an ignored denom, which is never checked")
+		}
+
 		if _, err := d.ExpectedSupplyBase(); err != nil {
 			return err
 		}
@@ -60,7 +65,16 @@ func (d *DenomInfo) ExpectedSupplyBase() (sdkmath.LegacyDec, error) {
 		)
 	}
 
-	base := expected.MulInt(sdkmath.NewIntWithDecimal(1, int(d.DenomExponent)))
+	multiplier := sdkmath.NewIntWithDecimal(1, int(d.DenomExponent))
+
+	// MulInt panics ("Int overflow") when the result has more bits than a
+	// LegacyDec holds (MaxBitLen + LegacyDecimalPrecisionBits - 1); check first.
+	product := new(big.Int).Mul(expected.BigInt(), multiplier.BigInt())
+	if product.BitLen() > sdkmath.MaxBitLen+sdkmath.LegacyDecimalPrecisionBits-1 {
+		return sdkmath.LegacyDec{}, fmt.Errorf("expected-supply %q is too large", d.ExpectedSupply)
+	}
+
+	base := expected.MulInt(multiplier)
 	if !base.IsInteger() {
 		return sdkmath.LegacyDec{}, fmt.Errorf(
 			"expected-supply %q has more decimal places than denom-exponent (%d)",
