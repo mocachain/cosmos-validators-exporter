@@ -32,3 +32,19 @@ func TestResponseAmountToAmount(t *testing.T) {
 	assert.InDelta(t, 1.23, 0.0001, converted.Amount)
 	assert.Equal(t, "ustake", converted.Denom)
 }
+
+func TestResponseAmountToExactAmount(t *testing.T) {
+	t.Parallel()
+
+	// 28 digits: more than a float64 holds exactly.
+	big, err := math.LegacyNewDecFromStr("10840004852780000000000000001")
+	require.NoError(t, err)
+
+	converted := ResponseAmount{Amount: big, Denom: "amoca"}.ToExactAmount()
+	assert.True(t, converted.Exact.Equal(big))
+	assert.Equal(t, "10840004852780000000000000001", converted.Exact.TruncateInt().String())
+	assert.Equal(t, "amoca", converted.Denom)
+	assert.InEpsilon(t, 1.084000485278e28, converted.Amount, 1e-12)
+
+	assert.True(t, ResponseAmount{Amount: big, Denom: "amoca"}.ToAmount().Exact.IsNil())
+}

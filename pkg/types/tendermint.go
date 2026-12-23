@@ -85,6 +85,14 @@ func (a ResponseAmount) ToAmount() Amount {
 	}
 }
 
+// ToExactAmount is ToAmount that also keeps the chain's decimal in Exact.
+func (a ResponseAmount) ToExactAmount() Amount {
+	amount := a.ToAmount()
+	amount.Exact = a.Amount
+
+	return amount
+}
+
 type SigningInfo struct {
 	Address             string    `json:"address"`
 	StartHeight         string    `json:"start_height"`
