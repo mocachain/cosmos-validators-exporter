@@ -52,6 +52,8 @@ base-denom = "uatom"
 # the chain's total supply to it as decimals, so even a one-base-unit difference shows, and sets
 # `cosmos_validators_exporter_supply_expected_mismatch` to 1 if they differ (0 if equal). Its
 # expected, observed and diff (observed - expected) labels hold the exact amounts.
+# Because observed and diff are labels, every change in supply starts a new time series, so
+# this suits chains whose supply should stay fixed, not chains with inflation.
 # It can't have more decimal places than denom-exponent.
 #
 # You can calculate the actual price of something by multiplying the metric that has denoms by the

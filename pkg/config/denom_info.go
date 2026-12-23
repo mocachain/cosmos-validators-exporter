@@ -139,7 +139,8 @@ type SupplyCheck struct {
 
 // CheckSupply compares a total supply to its denom's expected-supply, as decimals,
 // so any difference shows however large the supply is. It returns nil if the amount
-// has no exact value, or its denom is unknown, ignored, or has no expected-supply.
+// has no exact value, if its denom is unknown, ignored or has no expected-supply, or
+// if the denom's settings would fail Validate (see ExpectedSupplyBase).
 func (d DenomInfos) CheckSupply(supply *types.Amount) *SupplyCheck {
 	if supply.Exact.IsNil() {
 		return nil

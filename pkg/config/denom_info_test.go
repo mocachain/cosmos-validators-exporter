@@ -93,16 +93,22 @@ func TestDenomInfoValidateExpectedSupply(t *testing.T) {
 		require.NoError(t, denom.Validate(), expected)
 	}
 
-	invalid := map[string]int64{
-		"abc":                   18,
-		"-1":                    18,
-		"1.5":                   0,  // more decimal places than the exponent
-		"0.0000000000000000001": 18, // more than 18 decimal places
-		"1":                     19, // exponent too large
+	invalid := []struct {
+		expected string
+		exponent int64
+	}{
+		{"abc", 18},
+		{"-1", 18},
+		{"1.5", 0},                    // more decimal places than the exponent
+		{"0.0000000000000000001", 18}, // more than 18 decimal places
+		// Exponents outside 0..18: -1 and 100 would panic in NewIntWithDecimal.
+		{"1", -1},
+		{"1", 19},
+		{"1", 100},
 	}
-	for expected, exponent := range invalid {
-		denom := DenomInfo{Denom: "amoca", DisplayDenom: "moca", DenomExponent: exponent, ExpectedSupply: expected}
-		require.Error(t, denom.Validate(), expected)
+	for _, c := range invalid {
+		denom := DenomInfo{Denom: "amoca", DisplayDenom: "moca", DenomExponent: c.exponent, ExpectedSupply: c.expected}
+		require.Error(t, denom.Validate(), "%s with exponent %d", c.expected, c.exponent)
 	}
 }
 
@@ -141,4 +147,10 @@ func TestDenomInfosCheckSupply(t *testing.T) {
 	assert.Nil(t, infos.CheckSupply(&types.Amount{Denom: "uatom", Exact: math.LegacyNewDec(1)}))
 	assert.Nil(t, infos.CheckSupply(&types.Amount{Denom: "uignored", Exact: math.LegacyNewDec(1)}))
 	assert.Nil(t, infos.CheckSupply(&types.Amount{Denom: "uother", Exact: math.LegacyNewDec(1)}))
+
+	// A setting that would fail Validate returns nil instead of panicking.
+	for _, exponent := range []int64{-1, 100} {
+		bad := DenomInfos{{Denom: "abad", DisplayDenom: "bad", DenomExponent: exponent, ExpectedSupply: "1"}}
+		assert.Nil(t, bad.CheckSupply(&types.Amount{Denom: "abad", Exact: math.LegacyNewDec(1)}), exponent)
+	}
 }
