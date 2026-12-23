@@ -18,8 +18,7 @@ type DenomInfo struct {
 	DisplayDenom      string    `toml:"display-denom"`
 	CoingeckoCurrency string    `toml:"coingecko-currency"`
 	Ignore            null.Bool `default:"false"           toml:"ignore"`
-	// ExpectedSupply is the total supply this denom should have, in the display
-	// denom, as a decimal string. Optional.
+	// ExpectedSupply is the fixed total supply in the display denom. Optional.
 	ExpectedSupply string `toml:"expected-supply"`
 }
 
@@ -45,9 +44,7 @@ func (d *DenomInfo) Validate() error {
 	return nil
 }
 
-// ExpectedSupplyBase returns expected-supply in the base denom. It is an error if
-// the value is not a non-negative decimal, or has more decimal places than
-// denom-exponent (the supply in the base denom is a whole number).
+// ExpectedSupplyBase returns expected-supply in the base denom, or why it is invalid.
 func (d *DenomInfo) ExpectedSupplyBase() (sdkmath.LegacyDec, error) {
 	expected, err := sdkmath.LegacyNewDecFromStr(d.ExpectedSupply)
 	if err != nil {
@@ -67,8 +64,7 @@ func (d *DenomInfo) ExpectedSupplyBase() (sdkmath.LegacyDec, error) {
 
 	multiplier := sdkmath.NewIntWithDecimal(1, int(d.DenomExponent))
 
-	// MulInt panics ("Int overflow") when the result has more bits than a
-	// LegacyDec holds (MaxBitLen + LegacyDecimalPrecisionBits - 1); check first.
+	// Same limit as MulInt, which panics past it.
 	product := new(big.Int).Mul(expected.BigInt(), multiplier.BigInt())
 	if product.BitLen() > sdkmath.MaxBitLen+sdkmath.LegacyDecimalPrecisionBits-1 {
 		return sdkmath.LegacyDec{}, fmt.Errorf("expected-supply %q is too large", d.ExpectedSupply)
@@ -138,23 +134,17 @@ func (d DenomInfos) Convert(amount *types.Amount) *types.Amount {
 	return amount
 }
 
-// SupplyCheck is a total supply compared to its denom's expected-supply.
-// Amounts are in the display denom.
+// SupplyCheck is a supply compared to expected-supply, in the display denom.
 type SupplyCheck struct {
-	// Denom is the display denom.
-	Denom string
-	// Equal is true when the supply and expected-supply are exactly equal.
+	Denom    string
 	Equal    bool
 	Expected sdkmath.LegacyDec
 	Observed sdkmath.LegacyDec
-	// Diff is Observed minus Expected.
-	Diff sdkmath.LegacyDec
+	Diff     sdkmath.LegacyDec // Observed - Expected
 }
 
-// CheckSupply compares a total supply to its denom's expected-supply, as decimals,
-// so any difference shows however large the supply is. It returns nil if the amount
-// has no exact value, if its denom is unknown, ignored or has no expected-supply, or
-// if the denom's settings would fail Validate (see ExpectedSupplyBase).
+// CheckSupply compares a supply to its denom's expected-supply exactly, or returns
+// nil if there is nothing valid to compare.
 func (d DenomInfos) CheckSupply(supply *types.Amount) *SupplyCheck {
 	if supply.Exact.IsNil() {
 		return nil

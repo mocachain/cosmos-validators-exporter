@@ -88,8 +88,7 @@ func TestDenomInfoValidateExpectedSupply(t *testing.T) {
 		"0.000000000000000001":    18,
 		"0":                       18,
 		"1.5":                     1,
-		// 10^58 still fits in a LegacyDec after multiplying by 10^18 (the limit
-		// is about 6.7 * 10^58).
+		// Fits after conversion to the base denom.
 		"1" + strings.Repeat("0", 58): 18,
 	}
 	for expected, exponent := range valid {
@@ -105,11 +104,9 @@ func TestDenomInfoValidateExpectedSupply(t *testing.T) {
 		{"-1", 18},
 		{"1.5", 0},                    // more decimal places than the exponent
 		{"0.0000000000000000001", 18}, // more than 18 decimal places
-		// Exponents outside 0..18: -1 and 100 would panic in NewIntWithDecimal.
 		{"1", -1},
 		{"1", 19},
 		{"1", 100},
-		// 10^77 and up: LegacyNewDecFromStr rejects the value itself.
 		{"1" + strings.Repeat("0", 77), 18},
 	}
 	for _, c := range invalid {
@@ -117,8 +114,7 @@ func TestDenomInfoValidateExpectedSupply(t *testing.T) {
 		require.Error(t, denom.Validate(), "%s with exponent %d", c.expected, c.exponent)
 	}
 
-	// From about 6.7 * 10^58 up to 10^76, the value parses but multiplying by
-	// 10^18 overflows a LegacyDec, where MulInt would panic.
+	// Parses, but overflows in the base denom.
 	for _, expected := range []string{
 		strings.Repeat("9", 59),
 		"1" + strings.Repeat("0", 59),
@@ -168,7 +164,7 @@ func TestDenomInfosCheckSupply(t *testing.T) {
 	assert.Nil(t, infos.CheckSupply(&types.Amount{Denom: "uignored", Exact: math.LegacyNewDec(1)}))
 	assert.Nil(t, infos.CheckSupply(&types.Amount{Denom: "uother", Exact: math.LegacyNewDec(1)}))
 
-	// A setting that would fail Validate returns nil instead of panicking.
+	// Invalid exponents: nil, not a panic.
 	for _, exponent := range []int64{-1, 100} {
 		bad := DenomInfos{{Denom: "abad", DisplayDenom: "bad", DenomExponent: exponent, ExpectedSupply: "1"}}
 		assert.Nil(t, bad.CheckSupply(&types.Amount{Denom: "abad", Exact: math.LegacyNewDec(1)}), exponent)

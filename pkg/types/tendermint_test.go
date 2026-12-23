@@ -36,7 +36,7 @@ func TestResponseAmountToAmount(t *testing.T) {
 func TestResponseAmountToExactAmount(t *testing.T) {
 	t.Parallel()
 
-	// 28 digits: more than a float64 holds exactly.
+	// More digits than a float64 holds.
 	big, err := math.LegacyNewDecFromStr("10840004852780000000000000001")
 	require.NoError(t, err)
 

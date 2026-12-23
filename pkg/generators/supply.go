@@ -34,9 +34,7 @@ func (g *SupplyGenerator) Generate(state *statePkg.State) []prometheus.Collector
 		[]string{"chain", "denom"},
 	)
 
-	// Compared as decimals, not floats: a float64 holds about 16 significant
-	// digits, so the supply gauge above cannot show a small change to a large
-	// supply. The amounts go in labels, exact, for alert messages.
+	// Compared as decimals: the float64 gauge above can't show small changes.
 	mismatchGauge := prometheus.NewGaugeVec(
 		prometheus.GaugeOpts{
 			Name: constants.MetricsPrefix + "supply_expected_mismatch",
@@ -98,8 +96,7 @@ func (g *SupplyGenerator) Generate(state *statePkg.State) []prometheus.Collector
 	return []prometheus.Collector{supplyGauge, mismatchGauge}
 }
 
-// decimalString formats a decimal without trailing zeros, so
-// 10840004852.780000000000000000 becomes 10840004852.78.
+// decimalString formats value without trailing zeros.
 func decimalString(value sdkmath.LegacyDec) string {
 	text := value.String()
 	if !strings.Contains(text, ".") {

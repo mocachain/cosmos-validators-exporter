@@ -56,7 +56,7 @@ func TestSupplyGeneratorNotEmptyState(t *testing.T) {
 			ConsumerChains: []*config.ConsumerChain{{
 				Name: "consumer",
 				Denoms: config.DenomInfos{
-					// One base unit (0.000001) below the supply.
+					// One base unit below the supply.
 					{Denom: "untrn", DisplayDenom: "ntrn", DenomExponent: 6, ExpectedSupply: "100000000000000000000000"},
 					{Denom: "uignored", Ignore: null.BoolFrom(true)},
 				},
@@ -94,8 +94,6 @@ func TestSupplyGeneratorNotEmptyState(t *testing.T) {
 		"denom": "ustake",
 	})), 0.01)
 
-	// supply_expected_mismatch: only amounts with Exact whose denom has
-	// expected-supply; ignored denoms skipped; exact amounts in labels.
 	mismatchGauge, ok := results[1].(*prometheus.GaugeVec)
 	assert.True(t, ok)
 	assert.Equal(t, 2, testutil.CollectAndCount(mismatchGauge))

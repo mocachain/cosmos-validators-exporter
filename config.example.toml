@@ -47,14 +47,10 @@ base-denom = "uatom"
 # Keep in mind that if ignore = false, but coingecko-currency is provided, it will still fetch
 # Coingecko price for this token.
 # 6. expected-supply
-# The total supply this denom should have, in the display denom, as a decimal string
-# (e.g. "1000000" or "1000000.25"). Optional. If set, on every scrape the exporter compares
-# the chain's total supply to it as decimals, so even a one-base-unit difference shows, and sets
-# `cosmos_validators_exporter_supply_expected_mismatch` to 1 if they differ (0 if equal). Its
-# expected, observed and diff (observed - expected) labels hold the exact amounts.
-# Because observed and diff are labels, every change in supply starts a new time series, so
-# this suits chains whose supply should stay fixed, not chains with inflation.
-# It can't have more decimal places than denom-exponent, and can't be set on an ignored denom.
+# Fixed total supply in the display denom, e.g. "1000000.25". Optional. If set, the supply is
+# compared to it exactly and `cosmos_validators_exporter_supply_expected_mismatch` is 1 if they
+# differ (0 if equal), with expected, observed and diff labels. Each supply change starts a new
+# time series, so use it only for fixed-supply chains. Not allowed on an ignored denom.
 #
 # You can calculate the actual price of something by multiplying the metric that has denoms by the
 # `cosmos_validators_exporter_price` metric (by chain + denom).
