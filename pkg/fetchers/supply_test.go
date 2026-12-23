@@ -202,6 +202,7 @@ func TestSupplyFetcherQuerySuccess(t *testing.T) {
 	assert.Len(t, chainData, 1)
 	assert.Equal(t, "uatom", chainData[0].Denom)
 	assert.InDelta(t, 123456, chainData[0].Amount, 0.01)
+	assert.Equal(t, "123456", chainData[0].Exact.TruncateInt().String())
 }
 
 //nolint:paralleltest // disabled due to httpmock usage
@@ -254,4 +255,5 @@ func TestSupplyFetcherConsumer(t *testing.T) {
 	assert.Len(t, chainData, 1)
 	assert.Equal(t, "uatom", chainData[0].Denom)
 	assert.InDelta(t, 123456, chainData[0].Amount, 0.01)
+	assert.Equal(t, "123456", chainData[0].Exact.TruncateInt().String())
 }

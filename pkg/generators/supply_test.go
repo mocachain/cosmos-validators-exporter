@@ -8,6 +8,7 @@ import (
 	"main/pkg/types"
 	"testing"
 
+	"cosmossdk.io/math"
 	"github.com/guregu/null/v5"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -32,12 +33,12 @@ func TestSupplyGeneratorNotEmptyState(t *testing.T) {
 	state.Set(constants.FetcherNameSupply, fetchers.SupplyData{
 		Supplies: map[string][]types.Amount{
 			"chain": {
-				{Amount: 100000, Denom: "uatom"},
+				{Amount: 100000, Denom: "uatom", Exact: math.LegacyNewDec(100000)},
 				{Amount: 200000, Denom: "ustake"},
-				{Amount: 300000, Denom: "uignored"},
+				{Amount: 300000, Denom: "uignored", Exact: math.LegacyNewDec(300000)},
 			},
 			"consumer": {
-				{Amount: 100000, Denom: "untrn"},
+				{Amount: 100000, Denom: "untrn", Exact: math.LegacyMustNewDecFromStr("100000000000000000000000000001")},
 				{Amount: 200000, Denom: "ustake"},
 				{Amount: 300000, Denom: "uignored"},
 			},
@@ -49,13 +50,14 @@ func TestSupplyGeneratorNotEmptyState(t *testing.T) {
 			Name:       "chain",
 			Validators: []config.Validator{{Address: "validator"}, {Address: "validator2"}},
 			Denoms: config.DenomInfos{
-				{Denom: "uatom", DisplayDenom: "atom", DenomExponent: 6},
-				{Denom: "uignored", Ignore: null.BoolFrom(true)},
+				{Denom: "uatom", DisplayDenom: "atom", DenomExponent: 6, ExpectedSupply: "0.1"},
+				{Denom: "uignored", Ignore: null.BoolFrom(true), ExpectedSupply: "1"},
 			},
 			ConsumerChains: []*config.ConsumerChain{{
 				Name: "consumer",
 				Denoms: config.DenomInfos{
-					{Denom: "untrn", DisplayDenom: "ntrn", DenomExponent: 6},
+					// One base unit below the supply.
+					{Denom: "untrn", DisplayDenom: "ntrn", DenomExponent: 6, ExpectedSupply: "100000000000000000000000"},
 					{Denom: "uignored", Ignore: null.BoolFrom(true)},
 				},
 			}},
@@ -70,7 +72,7 @@ func TestSupplyGeneratorNotEmptyState(t *testing.T) {
 	}
 	generator := NewSupplyGenerator(chains)
 	results := generator.Generate(state)
-	assert.Len(t, results, 1)
+	assert.Len(t, results, 2)
 
 	gauge, ok := results[0].(*prometheus.GaugeVec)
 	assert.True(t, ok)
@@ -91,4 +93,37 @@ func TestSupplyGeneratorNotEmptyState(t *testing.T) {
 		"chain": "consumer",
 		"denom": "ustake",
 	})), 0.01)
+
+	mismatchGauge, ok := results[1].(*prometheus.GaugeVec)
+	assert.True(t, ok)
+	assert.Equal(t, 2, testutil.CollectAndCount(mismatchGauge))
+	assert.Zero(t, testutil.ToFloat64(mismatchGauge.With(prometheus.Labels{
+		"chain":    "chain",
+		"denom":    "atom",
+		"expected": "0.1",
+		"observed": "0.1",
+		"diff":     "0",
+	})))
+	assert.InDelta(t, 1, testutil.ToFloat64(mismatchGauge.With(prometheus.Labels{
+		"chain":    "consumer",
+		"denom":    "ntrn",
+		"expected": "100000000000000000000000",
+		"observed": "100000000000000000000000.000001",
+		"diff":     "+0.000001",
+	})), 0.01)
+}
+
+func TestDecimalString(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]string{
+		"8888888888":                     "8888888888",
+		"10840004852.780000000000000000": "10840004852.78",
+		"0.000000000000000001":           "0.000000000000000001",
+		"-2.5":                           "-2.5",
+		"0":                              "0",
+	}
+	for input, want := range cases {
+		assert.Equal(t, want, decimalString(math.LegacyMustNewDecFromStr(input)), input)
+	}
 }

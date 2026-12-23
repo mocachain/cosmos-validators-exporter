@@ -1,7 +1,11 @@
 package config
 
 import (
+	"main/pkg/types"
+	"strings"
 	"testing"
+
+	"cosmossdk.io/math"
 
 	"github.com/guregu/null/v5"
 
@@ -72,4 +76,97 @@ func TestDenomInfosFind(t *testing.T) {
 	denoms := DenomInfos{{Denom: "ustake"}}
 	assert.NotNil(t, denoms.Find("ustake"))
 	assert.Nil(t, denoms.Find("uatom"))
+}
+
+func TestDenomInfoValidateExpectedSupply(t *testing.T) {
+	t.Parallel()
+
+	valid := map[string]int64{
+		"8888888888":              18,
+		"10840004852.78":          18,
+		"8888808887.899999999975": 18,
+		"0.000000000000000001":    18,
+		"0":                       18,
+		"1.5":                     1,
+		// Fits after conversion to the base denom.
+		"1" + strings.Repeat("0", 58): 18,
+	}
+	for expected, exponent := range valid {
+		denom := DenomInfo{Denom: "amoca", DisplayDenom: "moca", DenomExponent: exponent, ExpectedSupply: expected}
+		require.NoError(t, denom.Validate(), expected)
+	}
+
+	invalid := []struct {
+		expected string
+		exponent int64
+	}{
+		{"abc", 18},
+		{"-1", 18},
+		{"1.5", 0},                    // more decimal places than the exponent
+		{"0.0000000000000000001", 18}, // more than 18 decimal places
+		{"1", -1},
+		{"1", 19},
+		{"1", 100},
+		{"1" + strings.Repeat("0", 77), 18},
+	}
+	for _, c := range invalid {
+		denom := DenomInfo{Denom: "amoca", DisplayDenom: "moca", DenomExponent: c.exponent, ExpectedSupply: c.expected}
+		require.Error(t, denom.Validate(), "%s with exponent %d", c.expected, c.exponent)
+	}
+
+	// Parses, but overflows in the base denom.
+	for _, expected := range []string{
+		strings.Repeat("9", 59),
+		"1" + strings.Repeat("0", 59),
+		"1" + strings.Repeat("0", 76),
+	} {
+		denom := DenomInfo{Denom: "amoca", DisplayDenom: "moca", DenomExponent: 18, ExpectedSupply: expected}
+		require.ErrorContains(t, denom.Validate(), "too large", expected)
+	}
+
+	ignored := DenomInfo{Denom: "amoca", Ignore: null.BoolFrom(true), ExpectedSupply: "1"}
+	require.ErrorContains(t, ignored.Validate(), "ignored denom")
+}
+
+func TestDenomInfosCheckSupply(t *testing.T) {
+	t.Parallel()
+
+	infos := DenomInfos{
+		{Denom: "amoca", DisplayDenom: "moca", DenomExponent: 18, ExpectedSupply: "8888808887.899999999975"},
+		{Denom: "uatom", DisplayDenom: "atom", DenomExponent: 6},
+		{Denom: "uignored", Ignore: null.BoolFrom(true), ExpectedSupply: "1"},
+	}
+
+	cases := []struct {
+		supply   string
+		equal    bool
+		observed string
+		diff     string
+	}{
+		{"8888808887899999999975000000", true, "8888808887.899999999975000000", "0.000000000000000000"},
+		{"8888808887899999999975000001", false, "8888808887.899999999975000001", "0.000000000000000001"},
+		{"8888808887899999999974999999", false, "8888808887.899999999974999999", "-0.000000000000000001"},
+		{"8888808889899999999975000000", false, "8888808889.899999999975000000", "2.000000000000000000"},
+	}
+	for _, c := range cases {
+		check := infos.CheckSupply(&types.Amount{Denom: "amoca", Exact: math.LegacyMustNewDecFromStr(c.supply)})
+		require.NotNil(t, check, c.supply)
+		assert.Equal(t, "moca", check.Denom)
+		assert.Equal(t, c.equal, check.Equal, c.supply)
+		assert.Equal(t, "8888808887.899999999975000000", check.Expected.String(), c.supply)
+		assert.Equal(t, c.observed, check.Observed.String(), c.supply)
+		assert.Equal(t, c.diff, check.Diff.String(), c.supply)
+	}
+
+	// No exact value, no expected-supply, ignored or unknown denom.
+	assert.Nil(t, infos.CheckSupply(&types.Amount{Denom: "amoca"}))
+	assert.Nil(t, infos.CheckSupply(&types.Amount{Denom: "uatom", Exact: math.LegacyNewDec(1)}))
+	assert.Nil(t, infos.CheckSupply(&types.Amount{Denom: "uignored", Exact: math.LegacyNewDec(1)}))
+	assert.Nil(t, infos.CheckSupply(&types.Amount{Denom: "uother", Exact: math.LegacyNewDec(1)}))
+
+	// Invalid exponents: nil, not a panic.
+	for _, exponent := range []int64{-1, 100} {
+		bad := DenomInfos{{Denom: "abad", DisplayDenom: "bad", DenomExponent: exponent, ExpectedSupply: "1"}}
+		assert.Nil(t, bad.CheckSupply(&types.Amount{Denom: "abad", Exact: math.LegacyNewDec(1)}), exponent)
+	}
 }

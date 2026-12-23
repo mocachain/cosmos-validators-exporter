@@ -2,10 +2,13 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"main/pkg/constants"
 	"main/pkg/types"
 	"math"
+	"math/big"
 
+	sdkmath "cosmossdk.io/math"
 	"github.com/guregu/null/v5"
 )
 
@@ -15,6 +18,8 @@ type DenomInfo struct {
 	DisplayDenom      string    `toml:"display-denom"`
 	CoingeckoCurrency string    `toml:"coingecko-currency"`
 	Ignore            null.Bool `default:"false"           toml:"ignore"`
+	// ExpectedSupply is the fixed total supply in the display denom. Optional.
+	ExpectedSupply string `toml:"expected-supply"`
 }
 
 func (d *DenomInfo) Validate() error {
@@ -26,7 +31,55 @@ func (d *DenomInfo) Validate() error {
 		return errors.New("empty display denom name")
 	}
 
+	if d.ExpectedSupply != "" {
+		if d.Ignore.Bool {
+			return errors.New("expected-supply is set on an ignored denom, which is never checked")
+		}
+
+		if _, err := d.ExpectedSupplyBase(); err != nil {
+			return err
+		}
+	}
+
 	return nil
+}
+
+// ExpectedSupplyBase returns expected-supply in the base denom, or why it is invalid.
+func (d *DenomInfo) ExpectedSupplyBase() (sdkmath.LegacyDec, error) {
+	expected, err := sdkmath.LegacyNewDecFromStr(d.ExpectedSupply)
+	if err != nil {
+		return sdkmath.LegacyDec{}, fmt.Errorf("invalid expected-supply %q: %w", d.ExpectedSupply, err)
+	}
+
+	if expected.IsNegative() {
+		return sdkmath.LegacyDec{}, fmt.Errorf("expected-supply %q is negative", d.ExpectedSupply)
+	}
+
+	if d.DenomExponent < 0 || d.DenomExponent > sdkmath.LegacyPrecision {
+		return sdkmath.LegacyDec{}, fmt.Errorf(
+			"denom-exponent must be between 0 and %d to use expected-supply",
+			sdkmath.LegacyPrecision,
+		)
+	}
+
+	multiplier := sdkmath.NewIntWithDecimal(1, int(d.DenomExponent))
+
+	// Same limit as MulInt, which panics past it.
+	product := new(big.Int).Mul(expected.BigInt(), multiplier.BigInt())
+	if product.BitLen() > sdkmath.MaxBitLen+sdkmath.LegacyDecimalPrecisionBits-1 {
+		return sdkmath.LegacyDec{}, fmt.Errorf("expected-supply %q is too large", d.ExpectedSupply)
+	}
+
+	base := expected.MulInt(multiplier)
+	if !base.IsInteger() {
+		return sdkmath.LegacyDec{}, fmt.Errorf(
+			"expected-supply %q has more decimal places than denom-exponent (%d)",
+			d.ExpectedSupply,
+			d.DenomExponent,
+		)
+	}
+
+	return base, nil
 }
 
 func (d *DenomInfo) DisplayWarnings(chain *Chain) []Warning {
@@ -79,4 +132,41 @@ func (d DenomInfos) Convert(amount *types.Amount) *types.Amount {
 	}
 
 	return amount
+}
+
+// SupplyCheck is a supply compared to expected-supply, in the display denom.
+type SupplyCheck struct {
+	Denom    string
+	Equal    bool
+	Expected sdkmath.LegacyDec
+	Observed sdkmath.LegacyDec
+	Diff     sdkmath.LegacyDec // Observed - Expected
+}
+
+// CheckSupply compares a supply to its denom's expected-supply exactly, or returns
+// nil if there is nothing valid to compare.
+func (d DenomInfos) CheckSupply(supply *types.Amount) *SupplyCheck {
+	if supply.Exact.IsNil() {
+		return nil
+	}
+
+	info := d.Find(supply.Denom)
+	if info == nil || info.Ignore.Bool || info.ExpectedSupply == "" {
+		return nil
+	}
+
+	expected, err := info.ExpectedSupplyBase()
+	if err != nil {
+		return nil
+	}
+
+	divisor := sdkmath.NewIntWithDecimal(1, int(info.DenomExponent))
+
+	return &SupplyCheck{
+		Denom:    info.DisplayDenom,
+		Equal:    supply.Exact.Equal(expected),
+		Expected: expected.QuoInt(divisor),
+		Observed: supply.Exact.QuoInt(divisor),
+		Diff:     supply.Exact.Sub(expected).QuoInt(divisor),
+	}
 }

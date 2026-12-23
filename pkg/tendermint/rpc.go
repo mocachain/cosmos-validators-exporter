@@ -749,7 +749,7 @@ func (rpc *RPC) GetTotalSupply(ctx context.Context) ([]types.Amount, *types.Quer
 	}
 
 	return utils.Map(response.Supply, func(amount types.ResponseAmount) types.Amount {
-		return amount.ToAmount()
+		return amount.ToExactAmount()
 	}), &info, nil
 }
 
